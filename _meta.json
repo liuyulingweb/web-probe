@@ -1,0 +1,5 @@
+{
+  "name": "web-probe",
+  "description": "通过 Playwright MCP 和 Chrome DevTools MCP 对 Web 应用做 AI 驱动的探索式测试，发现功能、视觉、错误处理、安全四类问题，产出带复现步骤和截图证据的报告。",
+  "version": "1.0.0"
+}

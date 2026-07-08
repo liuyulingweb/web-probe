@@ -1,6 +1,6 @@
 ---
 name: web-probe
-description: AI-driven exploratory testing for web apps via Playwright MCP and Chrome DevTools MCP. Discovers functional, visual, error-handling, and security issues with reproductions and screenshot evidence.
+description: 通过 Playwright MCP 和 Chrome DevTools MCP 对 Web 应用做 AI 驱动的探索式测试，发现功能、视觉、错误处理、安全四类问题，按功能模块分目录产出探索步骤、bug 详情、验证步骤三件套报告，每个 bug 含复现步骤与截图证据。
 ---
 
 # Web Probe - AI 探索式测试

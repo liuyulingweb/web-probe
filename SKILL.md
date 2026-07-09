@@ -34,18 +34,55 @@ description: 通过 Playwright MCP 和 Chrome DevTools MCP 对 Web 应用做 AI 
 ## 核心原则（贯穿全程）
 
 - **真实决策，不演戏**：每一步点击/输入都基于刚拿到的 snapshot 和 screenshot，不是预设流程。看到表单就测表单，看到弹窗就处理弹窗，看到可疑文案就深挖。
-- **每步必观察**：任何交互后，至少看三样--`browser_console_messages`（新错误？）、URL 是否变化、snapshot 结构是否变化。视觉可疑时补 `browser_take_screenshot`。
+- **每步必观察**：任何有副作用的操作后，看 URL 是否变化 + `browser_console_messages` 是否新增 error（两次轻量调用）；决策点再取完整 snapshot。视觉可疑时补 `browser_take_screenshot`。详见后文「观测分层」。
 - **不假装覆盖**：报告必须写明没测什么及原因。诚实比好看重要。
+- **安全高危项不因步数跳过**：XSS 注入、越权（IDOR）、敏感信息泄露这三项是高危必做，遇触发点（输入框 / 带 id 的 URL / localStorage 与接口响应）即自动跑，即使全局步数告急也优先跑完（见 checklists/security.md 顶部「预算保底」）。无账号时跑未登录态版本并在报告标注。
 - **证据先行**：每个 bug 必须有截图，没截图的不记 bug。截图存文件返回路径，不要求 base64 回传。
 - **context 节制**：a11y snapshot 可能很大。不要把整棵树塞进每次决策--用 snapshot 里的 `ref` 编号定位元素，只读必要的子树。
 - **操作留痕**：探索过程中每完成一个有意义的动作，就往操作日志追加一行（见 Phase 4 的探索步骤文件）。边探边记，最后汇总，不要全靠最后回溯。
+
+## 「一步」的定义与观测分层
+
+「步」= **一次有副作用的浏览器操作**（click / type / fill / submit / navigate / select / press_key）。**只读不算步**：snapshot / screenshot / console / network 读取不消耗步数预算。这样计步可执行、可核对，不再靠估（之前报告写"~28步"带波浪号就是因为步没定义）。
+
+观测分层，防止"每步必看三样"撑爆 context：
+
+- **操作后（每次有副作用）**：只看两样轻量的--URL 是否变化 + `browser_console_messages` 是否新增 error。两次轻量调用。
+- **决策点（进入新页面 / 不确定下一步 / 结果可疑）**：才取完整 `browser_snapshot`（a11y 树，决策主依据）。
+- **视觉可疑 / 记 bug 时**：才补 `browser_take_screenshot`。
+
+原则：snapshot 是决策工具不是例行公事，别每个 click 后都取整棵树。
+
+## 卡死自愈
+
+探索可能卡住（弹窗挡路、选择器失效、异步加载）。沿用以下启发式止损，不强求：
+
+- 同一操作（如点某按钮）重复 3 次页面无变化 -> 判定该路径走不通，跳过并在操作日志记"放弃：重复无变化"，转下一项。
+- 同一 locator 连续失败 3 次 -> 换定位方式（ref -> 文本 -> role），仍不行就跳过。
+- 进入某页后连续 5 个只读操作无进展（只 snapshot 不点）-> 判定此页无可测交互，回上一页继续主线。
+- 满足任一即止损，不无限重试。这比"连续 8 步无新发现"更早、更准地跳出死循环。
 
 ## 测试章法
 
 探索不等于乱点。具体章法见各 checklist，重点掌握：
 - **CRUD 序列**：增查改查删查，最后回到初始状态，不留脏数据（见 functional.md）
 - **弹框分支全覆盖**：确认/取消/关闭/异常/重复提交/数据保留，6 条路径（见 functional.md）
-- **组件专项**：表格、搜索、树、下拉、菜单按钮联动、跳转按钮节奏（见 components.md，按需加载）
+- **组件专项**：表格、搜索、树、下拉、菜单按钮联动、跳转按钮节奏等，每组件一文件（见 `checklists/components/`，按需加载）
+
+### 按页面类型加载 checklist
+
+测一个模块前先判页面类型，按下表加载对应 checklist 文件/段落；交叉重复项只跑一次。`components/` 下文件按页面类型挂载，单文件 < 70 行，按需读取不爆 context：
+
+| 页面类型 | 加载项 | 去重说明 |
+|---------|---------|---------|
+| 落地页/营销页 | functional.导航与链接 · visual.响应式 · visual.文案i18n · errors.Console · components/data-display（若有轮播/卡片） | — |
+| 列表页（表格） | functional.CRUD · components/menu-button-linkage · components/table · components/search · components/jump-button · security.XSS/越权 · visual.布局对齐 · components/feedback-empty（空状态） | 权限边界 = security.IDOR，遇带 id URL 跑一次 |
+| 表单页 | functional.表单（含XSS注入必做）· functional.弹框 · components/form-controls · components/dropdown · components/drawer-modal · security.认证与会话 | XSS注入 = security.存储型XSS，遇输入框跑一次；弹框用 functional 6 路径，抽屉/Toast 用 components/drawer-modal |
+| 详情页 | functional.导航与链接 · functional.权限边界（URL改参数必做）· errors.Console · security.越权 · components/jump-button · components/data-display · components/navigation（面包屑/Tab） | 同列表页去重 |
+| 登录/注销页 | functional.登录注销 · security.认证与会话 · errors.API失败反馈 | — |
+| 任意页按需 | components/feedback-empty · components/navigation · components/keyboard-a11y（优先级低） | 视页面是否含相关元素 |
+
+去重总则：functional 与 security 交叉的 XSS / 越权是同一动作两面，按权威来源只跑一次、两边都不重复计步；"loading 永转"（visual.md 与 errors.md 与 components/feedback-empty.md 都有）以 errors.md 为准；确认弹框用 functional.md 的 6 路径，抽屉/Toast/Tour 用 components/drawer-modal.md，下拉"点外部关闭"用 components/dropdown.md，不混。
 
 ## 视觉能力边界
 
@@ -173,7 +210,7 @@ reports/<域名>-<时间>/
 
 - 全局步数达兜底上限（默认 300）
 - Phase 1 功能树的所有模块已在 Phase 2 测完（或每模块达 50 步上限）
-- 连续 8 步无新发现（说明已经挖得差不多了）
+- 连续 8 步无新发现（说明已经挖得差不多了），或触发「卡死自愈」止损规则
 
 ## MCP 工具分工备忘
 

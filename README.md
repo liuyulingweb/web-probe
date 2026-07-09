@@ -91,7 +91,7 @@ reports/example.com-2026-07-08/
 
 - **CRUD 序列**：增查改查删查，最后回到初始状态，不留脏数据
 - **弹框全覆盖**：确认/取消/关闭(×/遮罩/Esc)/异常/重复提交，6 条路径
-- **组件专项**：表格（排序/勾选/列配置/分页）、搜索（简单+高级联动）、节点树、下拉、菜单按钮联动
+- **组件专项**：表格（排序/勾选/列配置/分页）、搜索（简单+高级联动）、节点树、下拉、菜单按钮联动、表单控件（日期/上传/穿梭框）、抽屉/Toast、Tab/面包屑/步骤条、空状态/骨架屏、卡片/轮播/标签——每组件一文件，按页面类型按需加载
 - **跳转按钮**：看一眼就回来，不跟跳转跑偏
 - **视觉能力适配**：DOM 可测项配 JS 脚本，无视觉模型也能测大部分视觉 bug
 
@@ -115,7 +115,19 @@ web-probe/
 │   ├── visual.md         # 视觉 bug 清单（含DOM检测脚本）
 │   ├── errors.md         # 错误处理 bug 清单
 │   ├── security.md       # 安全 bug 清单
-│   └── components.md     # 组件专项清单（表格/搜索/树/下拉）
+│   └── components/       # 组件专项清单（每组件一文件，按页面类型按需加载）
+│       ├── menu-button-linkage.md  # 菜单/按钮与表格数据联动
+│       ├── table.md                # 表格（排序/勾选/列配置/分页）
+│       ├── search.md               # 搜索（简单+高级）
+│       ├── tree.md                 # 节点树
+│       ├── dropdown.md             # 下拉框
+│       ├── jump-button.md          # 跳转类按钮探索节奏
+│       ├── keyboard-a11y.md        # 键盘可访问性（优先级低）
+│       ├── form-controls.md        # 表单控件（日期/上传/开关/滑块/穿梭框）
+│       ├── drawer-modal.md         # 抽屉/Toast/引导
+│       ├── navigation.md           # Tab/面包屑/折叠/步骤条
+│       ├── feedback-empty.md       # 空状态/骨架屏/错误边界
+│       └── data-display.md         # 卡片/轮播/标签/Tooltip/徽标
 └── templates/
     ├── exploration.md    # 探索步骤模板
     ├── bug.md            # 单bug模板

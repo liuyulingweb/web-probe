@@ -131,8 +131,11 @@ web-probe/
 └── templates/
     ├── exploration.md    # 探索步骤模板
     ├── bug.md            # 单bug模板
-    └── verification.md   # 验证步骤模板
+    ├── verification.md   # 验证步骤模板
+    └── memory.md         # 持久化记忆模板（跨次探索学习）
 ```
+
+> 运行时还会生成两个不入库的目录：`reports/`（单次测试报告，按 `<域名>-<时间>` 归档）和 `memory/`（跨次探索记忆，按 `<域名>` 累积，下次探索自动读取，越用越聪明）。
 
 ## 许可
 

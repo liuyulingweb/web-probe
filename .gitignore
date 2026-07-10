@@ -1,6 +1,9 @@
 # 测试报告及截图（每次运行的产出，不入库）
 reports/
 
+# 持久化记忆（跨次探索累积的用户数据，不入库）
+memory/
+
 # Claude Code / 编辑器
 .claude/
 .playwright-mcp/

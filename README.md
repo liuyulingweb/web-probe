@@ -113,7 +113,9 @@ reports/example.com/
 ```
 web-probe/
 ├── SKILL.md              # 核心行动手册
+├── ARCHITECTURE.md       # 架构设计决策（subagent 拆分/产物契约/什么没拆及原因）
 ├── _meta.json            # 元数据
+├── .claude/agents/       # subagent 定义（analyst 报告生成 agent）
 ├── checklists/
 │   ├── functional.md     # 功能 bug 清单
 │   ├── visual.md         # 视觉 bug 清单（含DOM检测脚本）

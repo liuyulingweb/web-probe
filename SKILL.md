@@ -232,22 +232,18 @@ state/
 
 ### Phase 4 · 汇总产出
 
-**读执行日志**：读 `state/execution/*.jsonl` 汇总本次所有模块的执行步骤、结果、bug 指针。这是报告的数据源。
+**Phase 4 由 analyst subagent 完成**（定义在 `.claude/agents/web-probe-analyst.md`）。主 Claude 编排，不自己写报告：
 
-加载 `templates/exploration.md`，填探索步骤文件（`00-探索步骤-<时间>.md`）：
-- **操作日志**：Phase 0-3 的所有动作摘要（从执行日志 + 建图动作汇总）
-- **探索度评估**：页面覆盖率、维度覆盖率、步数消耗、关键路径覆盖
-- **已测模块清单**：列出所有深入测过的模块（含无bug的，从 `state/research/` 和 `state/plans/` 提取）
-- **探索盲区**：没探到哪、为什么
-- **下次探索建议**：基于这次的发现，下次重点测什么
+1. **准备输入**：确认 `state/execution/*.jsonl` 已写齐（Phase 2 边测边写）、bug 文件已归档到 `reports/<域名>/<模块>/`（Phase 2 即时写）。这些是 analyst 的输入。
+2. **launch analyst subagent**：传给它--执行日志路径（`state/execution/<模块>-<时间>.jsonl`）、bug 文件目录（`reports/<域名>/<模块>/`）、域名、本次时间。analyst 在自己的独立 context 里读日志+bug 文件，产出 3 个报告文件：
+   - `reports/<域名>/<模块>/bugs-索引.md`（累积索引，已存在则追加）
+   - `reports/<域名>/验证步骤-<时间>.md`（本次验收清单）
+   - `reports/<域名>/00-探索步骤-<时间>.md`（本次探索记录）
+3. **等 analyst 返回**：它返回报告文件路径列表 + 一句话总结。主 Claude 把总结转告用户。
 
-加载 `templates/bug.md`，每个bug已在此前 Phase 2 归档时单独写好（文件名 `<日期>-<bug简述>.md`，归到 `reports/<域名>/<模块>/` 下），Phase 4 只需检查是否齐全，并把新 bug 追加进该模块的 `bugs-索引.md`（从执行日志的 bug 字段汇总）。
+**为什么拆 subagent**：报告生成是 context 大户（要读所有执行日志+bug 文件+模板），拆到 analyst 独立 context 跑，主 Claude 只持路径不持全文，减负。且 analyst 只读不碰浏览器，安全。借鉴 explorbot Analyst + Claude Code feature-dev 插件的编排模式。
 
-加载 `templates/verification.md`，写本次验证步骤文件（`验证步骤-<时间>.md`，放 `reports/<域名>/` 根下）：每个bug对应一段可执行验收步骤+通过标准。
-
-所有文件写到 `reports/<域名>/` 目录下：bug 文件归模块子目录、探索步骤和验证步骤按时间放根目录、截图归对应模块的`截图/`。**注意是 `reports/<域名>/` 不再带时间后缀**--域名目录是累积的，跨次探索合并。
-
-**写持久化记忆**：加载 `templates/memory.md`，写/更新 `memory/<域名>.md`（注意是 `memory/` 不是 `reports/`，跨次探索保留）。内容按模块组织：每个模块的 bug 模式、有效配方、卡点、已测状态。下次测同域名时 Phase 0 会读取它，形成闭环。这是 web-probe 跨次探索"越用越聪明"的核心机制。
+**写持久化记忆**（主 Claude 自己做，不拆）：加载 `templates/memory.md`，写/更新 `memory/<域名>.md`（注意是 `memory/` 不是 `reports/`，跨次探索保留）。内容按模块组织：每个模块的 bug 模式、有效配方、卡点、已测状态。下次测同域名时 Phase 0 会读取它，形成闭环。这是 web-probe 跨次探索"越用越聪明"的核心机制。
 
 ## 持久化记忆（跨次探索学习）
 

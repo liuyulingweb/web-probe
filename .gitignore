@@ -8,7 +8,10 @@ memory/
 state/
 
 # Claude Code / 编辑器
-.claude/
+.claude/*
+!.claude/agents/
+.claude/agents/*
+!.claude/agents/*.md
 .playwright-mcp/
 
 # 依赖（如有脚本依赖）

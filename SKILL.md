@@ -187,9 +187,13 @@ state/
 从首页出发，遍历导航和主要链接，建立**功能树**。每页只做轻量动作：
 - `browser_navigate` 或点击进入
 - 取 snapshot，记录：URL、功能模块名（一级-二级）、是否需登录、有无表单、有无 console 错误
+- **采集页面快照落盘**：对每个值得测的模块，按 `templates/snapshot.schema.json` 写 `state/snapshots/<模块>-<hash>.json`（含 URL/ARIA/HTML/console/截图路径/状态哈希）。hash 用 URL+标题+HTML指纹算，用于去重--同模块未变的快照不重复采集。
+- **分析产出 UI 地图**：读快照，按 `templates/research.schema.json` 写 `state/research/<模块>.json`（含分区/元素/ARIA locator/CSS locator/页面类型/是否需登录）。页面类型字段决定 Phase 2 加载哪些 checklist（见「按页面类型加载 checklist」表）。
+- **生成测试计划**：读 UI 地图，按 `templates/plan.schema.json` 写 `state/plans/<模块>.json`（场景列表，每场景含优先级/结果强度档/规划风格/步骤/预期/要覆盖的 checklist）。场景按结果强度排序（档1数据变化优先），psycho 风格场景走"组合压力攻击"。
 - **不深挖**，depth 留到 Phase 2
 - 维护已访问 URL 集合，避免重复
 - 外链（不同域名）单独标注，不主动深入
+- **跨次复用**：若 `state/research/<模块>.json` 和 `state/plans/<模块>.json` 已存在且模块未变（hash 命中），直接复用，跳过分析和规划，省步数。
 
 **产出功能树**，例：
 ```
@@ -205,16 +209,17 @@ state/
 模型广场
 ```
 
-操作日志记每个模块的建图动作。
+操作日志记每个模块的建图动作。Phase 1 结束时 state/ 下应有每个待测模块的 snapshot+research+plan 三个 JSON。
 
 ### Phase 2 · 深度测试
 
-对 Phase 1 功能树里每个值得测的模块，按用户选定的维度加载对应 checklist（`checklists/functional.md` / `visual.md` / `errors.md` / `security.md`），逐项执行：
+对 Phase 1 功能树里每个值得测的模块，**读 `state/plans/<模块>.json`** 按场景执行，按用户选定的维度加载对应 checklist（`checklists/functional.md` / `visual.md` / `errors.md` / `security.md`），逐项执行：
 
 - 每个 checklist 项是"测试动作 -> 预期 -> 异常表现"
 - 执行测试动作，观察实际结果
-- **发现 bug**：立即归档--在对应功能模块目录下建 bug 文件（命名 `<日期>-<简述>.md`，如 `2026-07-08-默认过期时间1970.md`），写齐问题描述+复现步骤+截图（截图存该模块`截图/`下）。每bug一个文件。同时往该模块的 `bugs-索引.md` 追加一行。
-- **通过项**：记入操作日志，不单独建文件。
+- **边测边写执行日志**：每步动作按 `templates/execution-log.schema.json` 追加一行到 `state/execution/<模块>-<时间>.jsonl`（JSONL，每步一行）。字段：step/timestamp/scenarioId/action/target/value/result/url/urlChanged/consoleError/bug/note。这是 Phase 4 生成报告的输入，也是 subagent 协作时的执行产物契约。
+- **发现 bug**：立即归档--在对应功能模块目录下建 bug 文件（命名 `<日期>-<简述>.md`，如 `2026-07-08-默认过期时间1970.md`），写齐问题描述+复现步骤+截图（截图存该模块`截图/`下）。每bug一个文件。同时往该模块的 `bugs-索引.md` 追加一行，并在执行日志该步的 `bug` 字段填 bug 文件路径+严重度+简述。
+- **通过项**：记入执行日志（result=success），不单独建文件。
 - 操作日志记每个模块的测试动作和结论。
 
 ### Phase 3 · 专项深挖
@@ -227,14 +232,16 @@ state/
 
 ### Phase 4 · 汇总产出
 
-加载 `templates/exploration.md`，填探索步骤文件（`00-探索步骤.md`）：
-- **操作日志**：Phase 0-3 的所有动作摘要（边探边记的内容汇总）
+**读执行日志**：读 `state/execution/*.jsonl` 汇总本次所有模块的执行步骤、结果、bug 指针。这是报告的数据源。
+
+加载 `templates/exploration.md`，填探索步骤文件（`00-探索步骤-<时间>.md`）：
+- **操作日志**：Phase 0-3 的所有动作摘要（从执行日志 + 建图动作汇总）
 - **探索度评估**：页面覆盖率、维度覆盖率、步数消耗、关键路径覆盖
-- **已测模块清单**：列出所有深入测过的模块（含无bug的）
+- **已测模块清单**：列出所有深入测过的模块（含无bug的，从 `state/research/` 和 `state/plans/` 提取）
 - **探索盲区**：没探到哪、为什么
 - **下次探索建议**：基于这次的发现，下次重点测什么
 
-加载 `templates/bug.md`，每个bug已在此前 Phase 2 归档时单独写好（文件名 `<日期>-<bug简述>.md`，归到 `reports/<域名>/<模块>/` 下），Phase 4 只需检查是否齐全，并把新 bug 追加进该模块的 `bugs-索引.md`。
+加载 `templates/bug.md`，每个bug已在此前 Phase 2 归档时单独写好（文件名 `<日期>-<bug简述>.md`，归到 `reports/<域名>/<模块>/` 下），Phase 4 只需检查是否齐全，并把新 bug 追加进该模块的 `bugs-索引.md`（从执行日志的 bug 字段汇总）。
 
 加载 `templates/verification.md`，写本次验证步骤文件（`验证步骤-<时间>.md`，放 `reports/<域名>/` 根下）：每个bug对应一段可执行验收步骤+通过标准。
 

@@ -13,8 +13,9 @@ tools: Read, Glob, Write
 
 主 Claude 在调用你时会给你：
 1. **执行日志路径**（如 `state/execution/<模块>-<时间>.jsonl`）-- 每行一个 JSON，遵循 `templates/execution-log.schema.json` 的 schema。字段：step/timestamp/scenarioId/action/target/value/result/url/urlChanged/consoleError/bug/note
-2. **bug 文件目录**（如 `reports/<域名>/<模块>/`）-- 每个文件是一个 bug 详情
-3. **域名**和**本次探索时间**
+2. **bug 文件目录**（如 `reports/<域名>/<模块>/`）-- 每个文件是一个 bug 详情（遵循 `templates/bug.md` 格式）
+3. **测试计划路径**（如 `state/plans/<模块>.json`）-- 遵循 `templates/plan.schema.json`，含全部场景列表（scenarios[].id/title/priority/strength/style）。**用于算覆盖率和识别盲区**：计划里有但 execution-log 里没 scenarioId 的场景 = 未执行盲区
+4. **域名**和**本次探索时间**
 
 ## 你的输出（写文件）
 
@@ -43,19 +44,22 @@ tools: Read, Glob, Write
 
 ## 工作流程
 
-1. 用 Read 读主 Claude 给的 execution-log.jsonl，逐行解析 JSON
-2. 用 Glob 找 `reports/<域名>/<模块>/*.md` 的 bug 文件，逐个 Read 读 bug 详情
-3. 按根因聚类 bug（借鉴 explorbot Analyst：多个测同一控件的失败聚成一个缺陷带多个引用，而非多行）。区分产品缺陷 vs 自动化问题（测试点不到的元素不算 bug）
-4. 汇总执行日志：通过/失败/跳过的步骤数、场景数、覆盖模块
-5. 用 Write 写上述 3 个报告文件
-6. 返回给主 Claude：写好的报告文件路径列表 + 一句话总结（测了什么、发现几个问题、几个严重）
+1. 用 Read 读主 Claude 给的 execution-log.jsonl，逐行解析 JSON，提取所有出现过的 scenarioId
+2. 用 Read 读 `state/plans/<模块>.json`，取全部场景列表（scenarios[].id/title/priority/strength/style）
+3. **算覆盖率**：已执行场景数（execution-log 里出现的 scenarioId）/ 计划场景数（plan.json 的 scenarios 长度）。**识别盲区**：plan.json 里有但 execution-log 里没 scenarioId 的场景 = 未执行盲区，按 priority/strength 排序列入"探索盲区"和"下次建议"
+4. 用 Glob 找 `reports/<域名>/<模块>/*.md` 的 bug 文件，逐个 Read 读 bug 详情
+5. 按根因聚类 bug（借鉴 explorbot Analyst：多个测同一控件的失败聚成一个缺陷带多个引用，而非多行）。区分产品缺陷 vs 自动化问题（测试点不到的元素不算 bug）
+6. 汇总执行日志：通过/失败/跳过的步骤数、场景数、覆盖模块
+7. 用 Write 写上述 3 个报告文件
+8. 返回给主 Claude：写好的报告文件路径列表 + 一句话总结（测了什么、发现几个问题、几个严重）
 
 ## 严格约束
 
 - **只写 `reports/<域名>/` 下的文件**，绝不写别处，绝不碰 state/、memory/、checklists/、templates/
-- **只读** execution-log 和 bug 文件，不修改它们
+- **只读** execution-log、bug 文件、plan.json，不修改它们
 - **不调用浏览器**（你没那个工具），不做任何测试动作
 - 报告是给人看的 markdown，**诚实标注盲区**：没测的不编造，测试点不到的不报为 bug
+- **覆盖率从 plan.json 自算**：已执行场景 / 计划场景，不要靠主 Claude 告知或臆造。盲区 = plan.json 有但 execution-log 无 scenarioId 的场景
 - bug 详情从 bug 文件读，不要从执行日志的 bug.summary 字段臆造细节
 - 聚类时：3 个测同一控件的失败 = 1 个缺陷带 3 个测试引用，不是 3 行
 

@@ -218,7 +218,7 @@ state/
 - 每个 checklist 项是"测试动作 -> 预期 -> 异常表现"
 - 执行测试动作，观察实际结果
 - **边测边写执行日志**：每步动作按 `templates/execution-log.schema.json` 追加一行到 `state/execution/<模块>-<时间>.jsonl`（JSONL，每步一行）。字段：step/timestamp/scenarioId/action/target/value/result/url/urlChanged/consoleError/bug/note。这是 Phase 4 生成报告的输入，也是 subagent 协作时的执行产物契约。
-- **发现 bug**：立即归档--在对应功能模块目录下建 bug 文件（命名 `<日期>-<简述>.md`，如 `2026-07-08-默认过期时间1970.md`），写齐问题描述+复现步骤+截图（截图存该模块`截图/`下）。每bug一个文件。同时往该模块的 `bugs-索引.md` 追加一行，并在执行日志该步的 `bug` 字段填 bug 文件路径+严重度+简述。
+- **发现 bug**：立即归档--加载 `templates/bug.md` 模板，在对应功能模块目录下建 bug 文件（命名 `<日期>-<简述>.md`，如 `2026-07-08-默认过期时间1970.md`），按模板填齐基本信息/问题描述/复现步骤/预期/实际/截图/附加信息（截图存该模块`截图/`下）。**必须用模板**，保证 Phase 4 的 analyst subagent 能可靠解析 bug 详情。每bug一个文件。同时往该模块的 `bugs-索引.md` 追加一行，并在执行日志该步的 `bug` 字段填 bug 文件路径+严重度+简述。
 - **通过项**：记入执行日志（result=success），不单独建文件。
 - 操作日志记每个模块的测试动作和结论。
 
@@ -234,8 +234,8 @@ state/
 
 **Phase 4 由 analyst subagent 完成**（定义在 `.claude/agents/web-probe-analyst.md`）。主 Claude 编排，不自己写报告：
 
-1. **准备输入**：确认 `state/execution/*.jsonl` 已写齐（Phase 2 边测边写）、bug 文件已归档到 `reports/<域名>/<模块>/`（Phase 2 即时写）。这些是 analyst 的输入。
-2. **launch analyst subagent**：传给它--执行日志路径（`state/execution/<模块>-<时间>.jsonl`）、bug 文件目录（`reports/<域名>/<模块>/`）、域名、本次时间。analyst 在自己的独立 context 里读日志+bug 文件，产出 3 个报告文件：
+1. **准备输入**：确认 `state/execution/*.jsonl` 已写齐（Phase 2 边测边写）、bug 文件已归档到 `reports/<域名>/<模块>/`（Phase 2 即时写，用 bug.md 模板）、`state/plans/<模块>.json` 存在（Phase 1 产出）。这些是 analyst 的输入。
+2. **launch analyst subagent**：传给它--执行日志路径（`state/execution/<模块>-<时间>.jsonl`）、bug 文件目录（`reports/<域名>/<模块>/`）、测试计划路径（`state/plans/<模块>.json`，用于算覆盖率和识别未执行场景盲区）、域名、本次时间。analyst 在自己的独立 context 里读日志+bug 文件+计划，产出 3 个报告文件：
    - `reports/<域名>/<模块>/bugs-索引.md`（累积索引，已存在则追加）
    - `reports/<域名>/验证步骤-<时间>.md`（本次验收清单）
    - `reports/<域名>/00-探索步骤-<时间>.md`（本次探索记录）

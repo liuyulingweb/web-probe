@@ -40,13 +40,16 @@ tools: Read, Glob, Write
 
 ### 3. `reports/<域名>/00-探索步骤-<时间>.md`（本次探索记录）
 
-操作日志 + 探索度评估 + 已测模块 + 盲区。加载 `templates/exploration.md` 模板格式。操作日志从 execution-log.jsonl 的每行汇总（step/action/target/result）。
+操作日志 + 探索度评估 + 已测模块 + 盲区。加载 `templates/exploration.md` 模板格式。操作日志从 execution-log.jsonl 的每行汇总（step/action/target/result）。探索度评估含两类覆盖率：场景数覆盖率 + 维度覆盖率（每功能的三场景是否齐全，缺类标盲区）。
 
 ## 工作流程
 
 1. 用 Read 读主 Claude 给的 execution-log.jsonl，逐行解析 JSON，提取所有出现过的 scenarioId
-2. 用 Read 读 `state/plans/<模块>.json`，取全部场景列表（scenarios[].id/title/priority/strength/style）
-3. **算覆盖率**：已执行场景数（execution-log 里出现的 scenarioId）/ 计划场景数（plan.json 的 scenarios 长度）。**识别盲区**：plan.json 里有但 execution-log 里没 scenarioId 的场景 = 未执行盲区，按 priority/strength 排序列入"探索盲区"和"下次建议"
+2. 用 Read 读 `state/plans/<模块>.json`，取全部场景列表（scenarios[].id/title/priority/strength/style/dimension）
+3. **算两类覆盖率**：
+   - **场景数覆盖率**：已执行场景数（execution-log 里出现的 scenarioId）/ 计划场景数（plan.json 的 scenarios 长度）
+   - **维度覆盖率**：按核心功能分组，每功能检查 normal/boundary/exception 三类是否各有至少一个场景被执行。**缺类算维度盲区**（如某功能只有 normal 没有 boundary/exception）。维度覆盖率比场景数更能反映测试充分性--3 个覆盖三类的场景优于 10 个全正常。
+   - **识别未执行盲区**：plan.json 里有但 execution-log 里没 scenarioId 的场景，按 priority/strength 排序列入"探索盲区"和"下次建议"
 4. 用 Glob 找 `reports/<域名>/<模块>/*.md` 的 bug 文件，逐个 Read 读 bug 详情
 5. 按根因聚类 bug（借鉴 explorbot Analyst：多个测同一控件的失败聚成一个缺陷带多个引用，而非多行）。区分产品缺陷 vs 自动化问题（测试点不到的元素不算 bug）
 6. 汇总执行日志：通过/失败/跳过的步骤数、场景数、覆盖模块

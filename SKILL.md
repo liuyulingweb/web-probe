@@ -37,6 +37,7 @@ description: 通过 Playwright MCP 和 Chrome DevTools MCP 对 Web 应用做 AI 
 - **每步必观察**：任何有副作用的操作后，看 URL 是否变化 + `browser_console_messages` 是否新增 error（两次轻量调用）；决策点再取完整 snapshot。视觉可疑时补 `browser_take_screenshot`。详见后文「观测分层」。
 - **不假装覆盖**：报告必须写明没测什么及原因。诚实比好看重要。
 - **安全高危项不因步数跳过**：XSS 注入、越权（IDOR）、敏感信息泄露这三项是高危必做，遇触发点（输入框 / 带 id 的 URL / localStorage 与接口响应）即自动跑，即使全局步数告急也优先跑完（见 checklists/security.md 顶部「预算保底」）。无账号时跑未登录态版本并在报告标注。
+- **三场景必测**：每个核心功能（表单提交、CRUD、登录、搜索、上传等）至少覆盖正常/边界/异常三类场景各一个（对应 plan.json 的 dimension 字段），缺类算盲区。比单纯追求场景数量更重要--3 个覆盖三类的场景，优于 10 个全是正常路径的场景。见 checklists/functional.md「三场景必测」。
 - **证据先行**：每个 bug 必须有截图，没截图的不记 bug。截图存文件返回路径，不要求 base64 回传。
 - **context 节制**：a11y snapshot 可能很大。不要把整棵树塞进每次决策--用 snapshot 里的 `ref` 编号定位元素，只读必要的子树。
 - **操作留痕**：探索过程中每完成一个有意义的动作，就往操作日志追加一行（见 Phase 4 的探索步骤文件）。边探边记，最后汇总，不要全靠最后回溯。

@@ -133,11 +133,20 @@ web-probe/
 │       ├── feedback-empty.md       # 空状态/骨架屏/错误边界
 │       └── data-display.md         # 卡片/轮播/标签/Tooltip/徽标
 └── templates/
-    ├── exploration.md    # 探索步骤模板
-    ├── bug.md            # 单bug模板
-    ├── verification.md   # 验证步骤模板
-    └── memory.md         # 持久化记忆模板（跨次探索学习）
+    ├── exploration.md              # 探索步骤模板（给人看，md）
+    ├── bug.md                      # 单bug模板（给人看，md）
+    ├── verification.md             # 验证步骤模板（给人看，md）
+    ├── memory.md                   # 持久化记忆模板（跨次探索学习，md）
+    ├── snapshot.schema.json        # 页面快照 schema（机器读，JSON）
+    ├── research.schema.json        # UI 地图 schema（机器读，JSON）
+    ├── plan.schema.json            # 测试计划 schema（机器读，JSON）
+    └── execution-log.schema.json   # 执行日志 schema（机器读，JSONL）
 ```
+
+> 运行时还会生成三个不入库的目录：
+> - `reports/`（测试报告，按 `<域名>/<模块>/` 累积归档，给人看，markdown）
+> - `memory/`（跨次探索记忆，按 `<域名>` 累积，下次探索自动读取，越用越聪明）
+> - `state/`（探索中间产物：页面快照/UI地图/计划/执行日志，机器读 JSON，步骤间传递+跨次复用，为 subagent 协作铺路）
 
 > 运行时还会生成两个不入库的目录：`reports/`（测试报告，按 `<域名>/<模块>/` 累积归档）和 `memory/`（跨次探索记忆，按 `<域名>` 累积，下次探索自动读取，越用越聪明）。
 

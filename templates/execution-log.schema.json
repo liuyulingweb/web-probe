@@ -1,0 +1,63 @@
+{
+  "$comment": "执行日志 schema - 主 Claude 执行测试时边测边写，落盘到 state/execution/<模块>-<时间>.jsonl（每步一行 JSON，JSONL 格式）。供 analyst subagent 读后生成报告。借鉴 explorbot 的 Test 对象状态，改为结构化 JSONL。",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ExecutionLogEntry",
+  "type": "object",
+  "required": ["step", "action", "result", "timestamp"],
+  "properties": {
+    "step": {
+      "type": "integer",
+      "description": "步号（模块内递增，1开始）"
+    },
+    "timestamp": {
+      "type": "string",
+      "description": "该步时间 ISO 8601"
+    },
+    "scenarioId": {
+      "type": "string",
+      "description": "所属场景 ID（对应 plan.schema.json 的 scenarios[].id）"
+    },
+    "action": {
+      "type": "string",
+      "description": "动作类型：navigate/click/fill/select/press/see/seeElement/verify 等"
+    },
+    "target": {
+      "type": ["string", "null"],
+      "description": "操作目标（元素名或 locator）；纯观测动作可为 null"
+    },
+    "value": {
+      "type": ["string", "null"],
+      "description": "填入的值（fill 动作）；其他动作 null"
+    },
+    "result": {
+      "type": "string",
+      "enum": ["success", "fail", "blocked", "skipped"],
+      "description": "该步结果：成功/失败/阻塞/跳过"
+    },
+    "url": {
+      "type": ["string", "null"],
+      "description": "动作后的页面 URL（URL 变化则记新 URL）"
+    },
+    "urlChanged": {
+      "type": "boolean",
+      "description": "该步是否导致 URL 变化"
+    },
+    "consoleError": {
+      "type": ["string", "null"],
+      "description": "该步新增的 console error；无则 null"
+    },
+    "bug": {
+      "type": ["object", "null"],
+      "description": "该步发现的 bug；无则 null。有 bug 时指向 reports/ 下的 bug 文件",
+      "properties": {
+        "file": {"type": "string", "description": "bug 文件路径 reports/<域名>/<模块>/<日期>-<简述>.md"},
+        "severity": {"type": "string", "enum": ["high", "medium", "low"]},
+        "summary": {"type": "string", "description": "一句话简述"}
+      }
+    },
+    "note": {
+      "type": ["string", "null"],
+      "description": "该步备注（如放弃原因、卡点、观察）"
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "$comment": "UI 地图 schema - researcher subagent 分析页面快照后产出，落盘到 state/research/<模块>.json，供 planner subagent 读取生成测试场景。借鉴 explorbot Researcher 的 UI map，改为结构化 JSON。",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "UiMap",
+  "type": "object",
+  "required": ["module", "url", "container", "elements", "analyzedAt"],
+  "properties": {
+    "module": {"type": "string", "description": "功能模块名 一级-二级"},
+    "url": {"type": "string"},
+    "container": {
+      "type": "string",
+      "description": "该模块主容器 CSS 选择器（单一语义选择器，借鉴 explorbot container-rules）"
+    },
+    "pageType": {
+      "type": "string",
+      "enum": ["落地页", "列表页", "表单页", "详情页", "登录页", "其他"],
+      "description": "页面类型，决定 planner 加载哪些 checklist（见 SKILL.md 索引表）"
+    },
+    "elements": {
+      "type": "array",
+      "description": "可交互元素清单",
+      "items": {
+        "type": "object",
+        "required": ["name", "type"],
+        "properties": {
+          "name": {"type": "string", "description": "元素人类可读名"},
+          "aria": {
+            "type": ["object", "null"],
+            "description": "ARIA locator，如 {role:button,text:保存}；无可访问名则 null",
+            "properties": {
+              "role": {"type": "string"},
+              "text": {"type": "string"}
+            }
+          },
+          "css": {
+            "type": ["string", "null"],
+            "description": "CSS 选择器（相对 container，模块内唯一）；无则 null"
+          },
+          "type": {
+            "type": "string",
+            "description": "元素类型/ARIA 角色：button/link/textbox/checkbox/combobox 等"
+          },
+          "note": {
+            "type": ["string", "null"],
+            "description": "备注（如禁用状态、默认值、关联行为）"
+          }
+        }
+      }
+    },
+    "sections": {
+      "type": "array",
+      "description": "页面分区（弹窗/列表/详情/菜单等），每个分区独立 container+elements",
+      "items": {
+        "type": "object",
+        "required": ["name", "container"],
+        "properties": {
+          "name": {"type": "string"},
+          "container": {"type": "string"},
+          "elements": {"type": "array"}
+        }
+      }
+    },
+    "needsLogin": {"type": "boolean", "description": "该模块是否需登录态"},
+    "analyzedAt": {"type": "string", "description": "分析时间 ISO 8601"}
+  }
+}

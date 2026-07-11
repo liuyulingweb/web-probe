@@ -1,0 +1,61 @@
+{
+  "$comment": "测试计划 schema - planner subagent 读 UI 地图后产出，落盘到 state/plans/<模块>.json，供主 Claude 执行测试时读。借鉴 explorbot Planner 的 Zod schema（强结构化）。",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TestPlan",
+  "type": "object",
+  "required": ["module", "url", "scenarios", "plannedAt"],
+  "properties": {
+    "module": {"type": "string", "description": "功能模块名 一级-二级"},
+    "url": {"type": "string"},
+    "scenarios": {
+      "type": "array",
+      "description": "测试场景列表，按优先级+结果强度排序",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "priority", "strength", "steps", "expected"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "场景 ID，如 S001"
+          },
+          "title": {
+            "type": "string",
+            "description": "场景标题，如 新建令牌"
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["critical", "important", "high", "normal", "low"],
+            "description": "业务优先级（借鉴 explorbot）"
+          },
+          "strength": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "结果强度档：1=数据变化（最高，必测）2=状态变化 3=仅UI（最低，仅当有可验证副作用）"
+          },
+          "style": {
+            "type": "string",
+            "enum": ["normal", "curious", "psycho"],
+            "description": "规划风格（借鉴 explorbot）：normal=完整工作流，curious=覆盖盲区，psycho=组合压力攻击"
+          },
+          "steps": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "执行步骤，每步一个动作描述"
+          },
+          "expected": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "预期结果，可验证"
+          },
+          "checklist": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "该场景要覆盖的 checklist 条目（如 functional.CRUD、components/table）"
+          }
+        }
+      }
+    },
+    "plannedAt": {"type": "string", "description": "规划时间 ISO 8601"}
+  }
+}

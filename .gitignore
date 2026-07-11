@@ -4,6 +4,9 @@ reports/
 # 持久化记忆（跨次探索累积的用户数据，不入库）
 memory/
 
+# 探索中间产物（页面快照/UI地图/计划/执行日志，运行时生成，不入库）
+state/
+
 # Claude Code / 编辑器
 .claude/
 .playwright-mcp/

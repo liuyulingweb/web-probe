@@ -144,6 +144,33 @@ reports/<域名>/
 - **跨次探索合并**：同域名第二次探索，bug 文件追加到对应模块目录，索引表追加行，不新建模块目录。只有探索步骤和验证步骤按时间新建（它们是一次性过程记录）。
 - **memory 是另一套**：`memory/<域名>.md` 按**域名**归档（非模块），内部按模块分节--见「持久化记忆」。报告是产物（给人看），memory 是经验（给下次探索用），两者分离。
 
+## 产物契约（state/ 目录，subagent 间传递用）
+
+`reports/` 是给人看的最终报告（markdown）。`state/` 是探索过程中的**机器读中间产物（JSON）**，用于步骤间传递状态、跨次复用、以及未来 subagent 协作。两者分离：state/ 是手段，reports/ 是结果。
+
+```
+state/
+├── snapshots/<模块>-<hash>.json    # 页面快照（主Claude采集）：URL/ARIA/HTML/console/截图路径
+├── research/<模块>.json            # UI 地图（分析快照产出）：分区/元素/locator/页面类型
+├── plans/<模块>.json               # 测试计划（读UI地图产出）：场景列表+优先级+结果强度+步骤
+└── execution/<模块>-<时间>.jsonl   # 执行日志（边测边写）：每步一行JSON，动作/结果/bug指针
+```
+
+每个 JSON 文件遵循 `templates/` 下对应 schema（`snapshot.schema.json` / `research.schema.json` / `plan.schema.json` / `execution-log.schema.json`）。schema 即契约，写时校验字段齐全，读时按字段解析。
+
+**为什么用 JSON 不用 markdown**：state/ 是机器读的（下个步骤或 subagent 解析），JSON 结构化、可校验、好解析。借鉴 explorbot：它的 Planner 产物就是 Zod schema 校验的 JSON（最可靠），只有给人看的 Analyst 报告用 markdown。web-probe 同理--机器读用 JSON，人读用 markdown。
+
+**产物流转**：
+1. **Phase 0/1**：主 Claude 采集页面 -> 写 `snapshots/<模块>-<hash>.json`
+2. **Phase 1.5**：分析快照 -> 写 `research/<模块>.json`（UI 地图）
+3. **Phase 1.5**：读 UI 地图 -> 写 `plans/<模块>.json`（测试场景）
+4. **Phase 2**：主 Claude 读计划执行测试，每步追加写 `execution/<模块>-<时间>.jsonl`
+5. **Phase 4**：读执行日志 + bug 文件 -> 产出 `reports/` 报告
+
+**当前阶段（未拆 subagent）**：步骤 2/3 由主 Claude 自己做（读快照分析、生成场景），但仍落盘 JSON--为后续拆 subagent 铺路，且 JSON 产物本身可跨次复用（和 memory 闭环呼应：下次测同模块可直接读已有 research/plan，省重新分析）。
+
+**跨次复用**：`state/research/<模块>.json` 和 `state/plans/<模块>.json` 按模块累积（非按时间），下次探索若模块未变可直接复用，跳过 2/3 步。`snapshots/` 和 `execution/` 按时间（一次性），不复用。
+
 ## 探索流程（先广度后深度）
 
 ### Phase 0 · 初始侦察

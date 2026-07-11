@@ -1,0 +1,46 @@
+{
+  "$comment": "页面快照 schema - 主 Claude 采集的页面状态，落盘到 state/snapshots/<模块>-<hash>.json，供 researcher subagent 读取分析。Phase 0/1 采集时写。",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PageSnapshot",
+  "type": "object",
+  "required": ["module", "url", "collectedAt", "aria", "html"],
+  "properties": {
+    "module": {
+      "type": "string",
+      "description": "功能模块名，一级-二级，如 控制台-令牌管理"
+    },
+    "url": {
+      "type": "string",
+      "description": "页面 URL"
+    },
+    "collectedAt": {
+      "type": "string",
+      "description": "采集时间 ISO 8601"
+    },
+    "title": {
+      "type": "string",
+      "description": "页面标题"
+    },
+    "aria": {
+      "type": "string",
+      "description": "ARIA 可访问性树快照（a11y snapshot 文本，决策主依据）"
+    },
+    "html": {
+      "type": "string",
+      "description": "页面 HTML（可裁剪去噪，保留交互元素）"
+    },
+    "consoleErrors": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "采集时的 console error 列表"
+    },
+    "screenshot": {
+      "type": ["string", "null"],
+      "description": "截图文件路径（相对 state/），无则 null"
+    },
+    "hash": {
+      "type": "string",
+      "description": "页面状态哈希（URL+标题+HTML指纹），用于去重和缓存命中"
+    }
+  }
+}

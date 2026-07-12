@@ -19,10 +19,12 @@ description: 通过 Playwright MCP 和 Chrome DevTools MCP 对 Web 应用做 AI 
 ## 输入参数
 
 从用户消息解析：
-- **URL**（必填）：目标地址
+- **微服务 + URL**（必填）：目标微服务名和入口 URL。微服务名决定 `reports/<微服务>/` 目录。
+- **功能模块清单**（必填）：`modules[].name` + `modules[].url`，来自 targets.yaml。模块名决定 `reports/<微服务>/<模块>/` 目录，URL 用于探索时匹配归档。**目录名以配置为准，不由探索自动命名。**
 - **账号/密码**（可选）：用于登录态测试。无则只测未登录态，并在报告中标注。
 - **重点维度**（可选）：`功能` / `视觉` / `错误` / `安全`，可多选。默认全测。
 - **步数预算**（可选）：默认**每个功能模块 50 步**，全局兜底 300 步。可由用户覆盖。
+- **loop 模式**（可选）：`loop` 时启用。单 session 测 1 个模块即 checkpoint 暂停，等下轮拉起续探。详见「loop 持续探索」。
 - **浏览器模式**（可选）：`有头` / `无头`，默认**有头**。
   - 有头：浏览器窗口可见，能实时观察操作，适合探索和调试。
   - 无头：后台运行不弹窗，适合批量跑或不想被打扰。
@@ -30,6 +32,10 @@ description: 通过 Playwright MCP 和 Chrome DevTools MCP 对 Web 应用做 AI 
     - 若用户声明"无头"但当前 MCP 配置为有头：模型仍跑有头，但在报告里标注"用户期望无头，实际有头"，并提示用户"如需真无头，请在 MCP 配置的 args 加 `--headless` 后重启 Claude Code"。
     - 若用户声明"无头"且 MCP 已配无头：正常无头跑。
     - 声明"无头"时，模型尽量减少可见窗口干扰（少截图、优先 DOM 判断、避免频繁切换页面）。
+
+### 批量目标清单
+
+配置 `templates/targets.example.yaml` 一份**微服务 > 功能模块**两层清单。每条微服务 = 一个独立 run（独立 runId/manifest/报告目录，互不污染）。模块名手动填入，决定产物目录；URL 用于探索时匹配归档。配合 `/loop` 可实现"配完清单就走，回来拿全量报告"（见「loop 持续探索」）。
 
 ## 核心原则（贯穿全程）
 
@@ -122,28 +128,30 @@ description: 通过 Playwright MCP 和 Chrome DevTools MCP 对 Web 应用做 AI 
 - **模块优先级**：Phase 1 建图后排序，高价值模块（有表单/有权限/有支付/有 CRUD/有数据联动）先测，低价值模块（纯展示页）步数紧张可跳过并声明。
 - **步数追踪**：内存中维护每个模块的已用步数，接近 50 时收尾该模块。
 
-## 报告目录结构（Phase 4 产出，按域名+功能模块组织）
+## 报告目录结构（Phase 4 产出，按微服务+功能模块组织）
 
-**核心原则：按模块累积，不按时间散落。** 同域名同模块的 bug 历史聚在一起，回归验证时一眼看到；只有探索步骤这种一次性过程记录才按时间。
+**核心原则：目录名由 targets.yaml 配置决定，不由探索自动生成。** 微服务名和功能模块名都手动填入清单；探索时按 URL 匹配清单，把产物归到对应模块目录。同微服务同模块的 bug 历史聚在一起，回归验证时一眼看到；只有探索步骤这种一次性过程记录才按 runId。
 
 ```
-reports/<域名>/
-├── 00-探索步骤-<时间>.md    # 本次探索过程记录 + 探索度评估（一次性，按时间）
-├── 00-截图-<时间>/          # 本次全局截图（不属于单个bug的）
-├── 验证步骤-<时间>.md        # 本次所有bug的验收清单（一次性）
-└── <一级功能>-<二级功能>/    # 按功能模块分目录（累积，跨次探索合并）
-    ├── bugs-索引.md          # 该模块所有bug的累积索引（日期+简述+严重度+状态）
+reports/<微服务>/
+├── 00-探索步骤-<runId>.md    # 本次探索过程记录 + 探索度评估（一次性，按 runId）
+├── 00-功能树-<runId>.md      # 本次功能树文档（见「功能树文档」）
+├── 00-截图-<runId>/          # 本次全局截图（不属于单个bug的）
+├── 验证步骤-<runId>.md        # 本次所有bug的验收清单（一次性）
+└── <功能模块名称>/           # 按配置的模块名分目录（累积，跨次探索合并）
+    ├── bugs-索引.md          # 该模块所有bug的累积索引（Phase 4 统一生成/追加）
     ├── <日期>-<bug简述>.md    # 单个bug（现象+复现+截图），新bug追加文件
     └── 截图/                  # 该模块所有bug的截图
 ```
 
-- **功能模块命名**：Phase 1 建图时定，用"一级-二级"（如"控制台-令牌管理"、"登录-账号登录"）。
-- **全局性/跨功能的问题**（如全站 i18n）归"全局"模块。
+- **微服务/模块命名**：来自 `templates/targets.example.yaml` 的 `service` 和 `modules[].name`，手动填入。
+- **URL 匹配归档**：探索访问到某 URL 时，用 URL 前缀匹配清单 `modules[].url`，匹配到的 `name` 即归档模块名。未匹配到的页面归 `<微服务>/未配置/` 并在功能树文档标注，提示用户补配置。
+- **全局性/跨功能的问题**（如全站 i18n）归 `<微服务>/全局/`。
 - **无 bug 的功能模块**不建目录，但在探索步骤文件的"已测模块"里列明。
 - **每个 bug 文件自包含**（问题+复现+截图），文件名带日期（如 `2026-07-08-默认过期时间1970.md`），截图放该模块的`截图/`下。
-- **bugs-索引.md 累积**：每次探索后把新 bug 追加进该模块的索引表，老 bug 不删（带状态列：未修/已修/回归）。这样查"某模块历史所有 bug"直接看索引。
-- **跨次探索合并**：同域名第二次探索，bug 文件追加到对应模块目录，索引表追加行，不新建模块目录。只有探索步骤和验证步骤按时间新建（它们是一次性过程记录）。
-- **memory 是另一套**：`memory/<域名>.md` 按**域名**归档（非模块），内部按模块分节--见「持久化记忆」。报告是产物（给人看），memory 是经验（给下次探索用），两者分离。
+- **bugs-索引.md 由 analyst 统一维护**：Phase 2 不直接写索引，只在 execution log 的 `bug.file` 指向 bug 文件；Phase 4 读本次 manifest + bug 文件后追加索引行，老 bug 不删（带状态列：未修/已修/回归）。这样避免 Phase 2/Phase 4 双写导致重复或状态不一致。
+- **跨次探索合并**：同微服务第二次探索，bug 文件追加到对应模块目录，索引表由 Phase 4 追加行，不新建模块目录。只有探索步骤和验证步骤按 runId 新建（它们是一次性过程记录）。
+- **memory 是另一套**：`memory/<微服务>.md` 按**微服务**归档（非模块），内部按模块分节--见「持久化记忆」。报告是产物（给人看），memory 是经验（给下次探索用），两者分离。
 
 ## 产物契约（state/ 目录，subagent 间传递用）
 
@@ -151,24 +159,28 @@ reports/<域名>/
 
 ```
 state/
-├── snapshots/<模块>-<hash>.json    # 页面快照（主Claude采集）：URL/ARIA/HTML/console/截图路径
-├── research/<模块>.json            # UI 地图（分析快照产出）：分区/元素/locator/页面类型
-├── plans/<模块>.json               # 测试计划（读UI地图产出）：场景列表+优先级+结果强度+步骤
-└── execution/<模块>-<时间>.jsonl   # 执行日志（边测边写）：每步一行JSON，动作/结果/bug指针
+├── runs/<runId>.json                 # 本次运行清单（manifest）：微服务/时间/模块/plan/execution/bug/report 路径
+├── snapshots/<模块>-<hash>.json      # 页面快照（主Claude采集）：URL/ARIA/HTML/console/截图路径
+├── research/<模块>.json              # UI 地图（分析快照产出）：分区/元素/locator/页面类型
+├── plans/<模块>.json                 # 测试计划（读UI地图产出）：场景列表+优先级+结果强度+步骤
+└── execution/<模块>-<runId>.jsonl    # 执行日志（边测边写）：每步一行JSON，动作/结果/bug指针
 ```
 
-每个 JSON 文件遵循 `templates/` 下对应 schema（`snapshot.schema.json` / `research.schema.json` / `plan.schema.json` / `execution-log.schema.json`）。schema 即契约，写时校验字段齐全，读时按字段解析。
+每个 JSON 文件遵循 `templates/` 下对应 schema（`snapshot.schema.json` / `research.schema.json` / `plan.schema.json` / `execution-log.schema.json` / `run-manifest.schema.json`）。schema 即契约，写时校验字段齐全，读时按字段解析。
+
+**runId 规则**：每次 `/web-probe` 开始时生成一个稳定 `runId`（建议 `<微服务>-<YYYYMMDD-HHmm>`，文件名中微服务名需安全化）。本次所有一次性产物都挂这个 runId：`state/runs/<runId>.json`、`state/execution/<模块>-<runId>.jsonl`、`reports/<微服务>/00-探索步骤-<runId>.md`、`reports/<微服务>/验证步骤-<runId>.md`、`reports/<微服务>/00-截图-<runId>/`。跨次累积产物（模块 bug 文件、`bugs-索引.md`、`state/research/<模块>.json`、`state/plans/<模块>.json`、`memory/<微服务>.md`）不按 runId 覆盖历史。
 
 **为什么用 JSON 不用 markdown**：state/ 是机器读的（下个步骤或 subagent 解析），JSON 结构化、可校验、好解析。借鉴 explorbot：它的 Planner 产物就是 Zod schema 校验的 JSON（最可靠），只有给人看的 Analyst 报告用 markdown。web-probe 同理--机器读用 JSON，人读用 markdown。
 
 **产物流转**：
-1. **Phase 0/1**：主 Claude 采集页面 -> 写 `snapshots/<模块>-<hash>.json`
-2. **Phase 1.5**：分析快照 -> 写 `research/<模块>.json`（UI 地图）
-3. **Phase 1.5**：读 UI 地图 -> 写 `plans/<模块>.json`（测试场景）
-4. **Phase 2**：主 Claude 读计划执行测试，每步追加写 `execution/<模块>-<时间>.jsonl`
-5. **Phase 4**：读执行日志 + bug 文件 -> 产出 `reports/` 报告
+0. **Phase 0**：生成 `runId`，初始化 `state/runs/<runId>.json`（manifest），后续每个阶段只追加路径和状态，不把大文本塞进 manifest
+1. **Phase 0/1**：主 Claude 采集页面 -> 写 `snapshots/<模块>-<hash>.json`，并把模块与 snapshot 路径登记到 manifest
+2. **Phase 1.5**：分析快照 -> 写 `research/<模块>.json`（UI 地图），登记到 manifest
+3. **Phase 1.5**：读 UI 地图 -> 写 `plans/<模块>.json`（测试场景），登记到 manifest
+4. **Phase 2/3**：主 Claude 读计划执行测试，每步追加写 `execution/<模块>-<runId>.jsonl`；发现 bug 时写单个 bug 文件和截图，并在 execution log 的 `bug.file` + manifest 的 `bugs[]` 登记路径
+5. **Phase 4**：analyst 读 manifest + 执行日志 + bug 文件 + plan -> 产出 `reports/` 报告，并统一维护 `bugs-索引.md`
 
-**当前阶段（未拆 subagent）**：步骤 2/3 由主 Claude 自己做（读快照分析、生成场景），但仍落盘 JSON--为后续拆 subagent 铺路，且 JSON 产物本身可跨次复用（和 memory 闭环呼应：下次测同模块可直接读已有 research/plan，省重新分析）。
+**当前阶段（部分拆 subagent）**：主 Claude 是 orchestrator + browser executor，负责浏览器动作、预算控制、manifest 维护。步骤 2/3 目前仍可由主 Claude 完成，但产物契约已经按 researcher/planner subagent 设计；后续拆分时只需让 researcher 写 `research/<模块>.json`、planner 写 `plans/<模块>.json`，主 Claude 不再持有大段 UI 地图/计划内容。Phase 4 已由 analyst subagent 完成。
 
 **跨次复用**：`state/research/<模块>.json` 和 `state/plans/<模块>.json` 按模块累积（非按时间），下次探索若模块未变可直接复用，跳过 2/3 步。`snapshots/` 和 `execution/` 按时间（一次性），不复用。
 
@@ -176,50 +188,86 @@ state/
 
 ### Phase 0 · 初始侦察
 
-0. **读取历史记忆**：若 `memory/<域名>.md` 存在（见「持久化记忆」），先读取。它记录该域名上次探索的 bug 模式、已测模块、未测盲区、下次重点。据此调整本次探索：优先补上次盲区、复用上次有效配方、规避上次卡点。若无记忆文件，按全新站点处理。
-1. `browser_navigate` 到目标 URL
-2. `browser_snapshot` + `browser_take_screenshot`，记录：页面标题、页面类型（落地页/控制台/文档站/...）、技术栈线索（框架特征 class、meta generator）、初始 console 错误
-3. 若有遮挡弹窗（公告/cookie/引导）：先关闭，再取一次干净状态截图
-4. 记录首页的可交互元素清单（导航链接、按钮、表单入口）
-5. **操作日志开始记录**：第一行记"Phase 0 初始侦察"。
+0. **判断是续探还是新开**（loop 持续模式第一步）：
+   - 在 `state/runs/` 下找该微服务最近一个 `status=paused` 的 manifest。
+   - **若有**：这是续探。读它的 `resumeToken`（下一个待测模块）和该模块的 `progress.nextAction`，跳到「续探协议」。**不重新建图、不重新测已 done 的模块/触发点**。
+   - **若无**：新开。生成 `runId`，初始化 manifest（`status=running`，`loopMode` 按用户是否声明 loop 置位）。
+1. **读取历史记忆**：若 `memory/<微服务>.md` 存在（见「持久化记忆」），先读取。它记录该微服务上次探索的 bug 模式、已测模块、未测盲区、下次重点。据此调整本次探索：优先补上次盲区、复用上次有效配方、规避上次卡点。若无记忆文件，按全新站点处理。
+2. `browser_navigate` 到目标 URL
+3. `browser_snapshot` + `browser_take_screenshot`，记录：页面标题、页面类型（落地页/控制台/文档站/...）、技术栈线索（框架特征 class、meta generator）、初始 console 错误
+4. 若有遮挡弹窗（公告/cookie/引导）：先关闭，再取一次干净状态截图
+5. 记录首页的可交互元素清单（导航链接、按钮、表单入口）
+6. **操作日志开始记录**：第一行记"Phase 0 初始侦察"。
 
-### Phase 1 · 广度建图
+### 续探协议（loop 模式下从断点继续）
 
-从首页出发，遍历导航和主要链接，建立**功能树**。每页只做轻量动作：
-- `browser_navigate` 或点击进入
-- 取 snapshot，记录：URL、功能模块名（一级-二级）、是否需登录、有无表单、有无 console 错误
-- **采集页面快照落盘**：对每个值得测的模块，按 `templates/snapshot.schema.json` 写 `state/snapshots/<模块>-<hash>.json`（含 URL/ARIA/HTML/console/截图路径/状态哈希）。hash 用 URL+标题+HTML指纹算，用于去重--同模块未变的快照不重复采集。
-- **分析产出 UI 地图**：读快照，按 `templates/research.schema.json` 写 `state/research/<模块>.json`（含分区/元素/ARIA locator/CSS locator/页面类型/是否需登录）。页面类型字段决定 Phase 2 加载哪些 checklist（见「按页面类型加载 checklist」表）。
-- **生成测试计划**：读 UI 地图，按 `templates/plan.schema.json` 写 `state/plans/<模块>.json`（场景列表，每场景含优先级/结果强度档/规划风格/步骤/预期/要覆盖的 checklist）。场景按结果强度排序（档1数据变化优先），psycho 风格场景走"组合压力攻击"。
-- **不深挖**，depth 留到 Phase 2
+1. 读 paused manifest，定位 `resumeToken` 指向的模块和 `progress.nextAction`。
+2. 浏览器导航到该模块 URL，必要时重新登录（登录态不跨 session 保留）。
+3. 从 `nextAction` 指明的步骤继续 Phase 2，**跳过 `progress.triggerPoints` 里已 done 的触发点、`progress.scenariosRun` 里已跑的场景**，只测 pending 的。
+4. 测完该模块或单 session 切片到限时，按「loop 切片规则」更新 manifest 后退出。
+
+### Phase 1 · 广度建图（配置驱动 + URL 匹配）
+
+模块清单来自 targets.yaml，**不靠探索自动发现模块**。建图任务是：访问每个配置模块的 URL，采集快照/分析/规划，并把探索中遇到的其他页面按 URL 匹配回配置模块（或标未配置）。
+
+- 遍历 `modules` 清单，对每个模块：
+  - `browser_navigate` 到 `base + modules[].url`（或绝对 URL）
+  - 取 snapshot，记录：URL、模块名（取自配置）、是否需登录、有无表单、有无 console 错误
+  - **采集页面快照落盘**：按 `templates/snapshot.schema.json` 写 `state/snapshots/<模块>-<hash>.json`（含 URL/ARIA/HTML/console/截图路径/状态哈希）。hash 用 URL+标题+HTML指纹算，用于去重。
+  - **分析产出 UI 地图**：读快照，按 `templates/research.schema.json` 写 `state/research/<模块>.json`（含分区/元素/ARIA locator/CSS locator/页面类型/是否需登录）。页面类型字段决定 Phase 2 加载哪些 checklist（见「按页面类型加载 checklist」表）。
+  - **生成测试计划**：读 UI 地图，按 `templates/plan.schema.json` 写 `state/plans/<模块>.json`（场景列表，每场景含优先级/结果强度档/规划风格/步骤/预期/要覆盖的 checklist）。
+  - **不深挖**，depth 留到 Phase 2
+- **探索中遇到配置外的页面**：按 URL 前缀匹配 `modules[].matchUrl`，命中则归对应模块；未命中则在 manifest 加一条 `configured=false` 的模块，归 `<微服务>/未配置/`，并在功能树文档标注"建议补配置"。这避免漏测配置外的高价值页面，同时不擅自改名。
 - 维护已访问 URL 集合，避免重复
-- 外链（不同域名）单独标注，不主动深入
+- 外链（不同微服务/域名）单独标注，不主动深入
 - **跨次复用**：若 `state/research/<模块>.json` 和 `state/plans/<模块>.json` 已存在且模块未变（hash 命中），直接复用，跳过分析和规划，省步数。
 
-**产出功能树**，例：
+**产出功能树文档**（本次必出，写 `reports/<微服务>/00-功能树-<runId>.md`）：把配置模块清单和探索实际访问到的页面组织成一棵树，标注每个模块的状态。例：
+
 ```
-全局（顶部导航/语言切换/主题）
-首页
-控制台
-  ├─ 控制台-数据看板
-  ├─ 控制台-令牌管理
-  ├─ 控制台-个人设置
-  └─ ...
-登录
-关于
-模型广场
+用户中心（微服务）
+├─ 账号登录          [配置] /login           已测 2026-07-11
+├─ 个人设置          [配置] /profile         已测 2026-07-11
+├─ 角色管理          [配置] /admin/roles     待测
+├─ 全局（顶部导航/i18n）                    已测
+└─ ⚠️ /admin/audit  [未配置] 建议补配置      发现于探索，归 未配置/
 ```
 
-操作日志记每个模块的建图动作。Phase 1 结束时 state/ 下应有每个待测模块的 snapshot+research+plan 三个 JSON。
+功能树文档是 loop 续探的导航图：下轮拉起时，看功能树知道哪些模块已测、哪些待测、哪些页面漏配置。更新到 manifest 的 modules 列表保持同步。
+
+操作日志记每个模块的建图动作。Phase 1 结束时 state/ 下应有每个配置模块的 snapshot+research+plan 三个 JSON，且功能树文档已落盘。
 
 ### Phase 2 · 深度测试
 
-对 Phase 1 功能树里每个值得测的模块，**读 `state/plans/<模块>.json`** 按场景执行，按用户选定的维度加载对应 checklist（`checklists/functional.md` / `visual.md` / `errors.md` / `security.md`），逐项执行：
+对 Phase 1 功能树里每个值得测的模块，**先做触发点扫描，再逐项过表，按场景补深**。三步缺一即漏 bug：
 
-- 每个 checklist 项是"测试动作 -> 预期 -> 异常表现"
-- 执行测试动作，观察实际结果
-- **边测边写执行日志**：每步动作按 `templates/execution-log.schema.json` 追加一行到 `state/execution/<模块>-<时间>.jsonl`（JSONL，每步一行）。字段：step/timestamp/scenarioId/action/target/value/result/url/urlChanged/consoleError/bug/note。这是 Phase 4 生成报告的输入，也是 subagent 协作时的执行产物契约。
-- **发现 bug**：立即归档--加载 `templates/bug.md` 模板，在对应功能模块目录下建 bug 文件（命名 `<日期>-<简述>.md`，如 `2026-07-08-默认过期时间1970.md`），按模板填齐基本信息/问题描述/复现步骤/预期/实际/截图/附加信息（截图存该模块`截图/`下）。**必须用模板**，保证 Phase 4 的 analyst subagent 能可靠解析 bug 详情。每bug一个文件。同时往该模块的 `bugs-索引.md` 追加一行，并在执行日志该步的 `bug` 字段填 bug 文件路径+严重度+简述。
+#### 第 1 步：触发点扫描（进模块第一件事）
+
+读 `state/plans/<模块>.json`，但**不**靠计划场景列驱动探索。先扫页面，列出本轮必打的触发点清单（写进 execution log 起始行）：
+
+- **每个输入框** = XSS 注入必做点（标 `functional.表单.XSS`）
+- **每个带 id/参数的 URL** = 越权必做点（标 `functional.权限边界`）
+- **每个提交按钮** = 空提交 + 重复提交点（标 `functional.表单.空提交` / `errors.边界错误.并发`）
+- **每个列表/搜索** = 空状态 + 不存在关键词点（标 `errors.边界错误.空数据`）
+- **每个弹框** = 确认/取消/关闭/Esc 四路径（标 `functional.弹框`）
+
+这些是"遇到就该跑"的硬触发点，**不列入"步数紧可跳过"**。触发点清单是 Phase 2 的执行骨架，跳过触发点 = 主动放弃已知高 bug 密度区域。
+
+#### 第 2 步：逐项过表（系统性覆盖）
+
+按该模块页面类型加载的 checklist（见「按页面类型加载 checklist」表），**逐项过**：每项 = 一个测试动作 -> 预期 -> 异常。过完一项在 execution log 记一行（result=success/fail/blocked/skipped），**不允许"这项看起来没风险就跳"**--要么执行、要么标 skipped 并写原因。
+
+`functional.md` / `visual.md` / `errors.md` / `security.md` 是过表依据。
+
+#### 第 3 步：按场景补深（强度优先）
+
+触发点和过表覆盖后，按 plan.json 的场景补深：优先 strength=1（数据变化）场景，三场景（normal/boundary/exception）缺类补齐。这是"锦上添花"，前两步是"保底"。
+
+#### 执行规则
+- **边测边写执行日志**：每步动作按 `templates/execution-log.schema.json` 追加一行到 `state/execution/<模块>-<runId>.jsonl`（JSONL，每步一行）。字段：step/timestamp/scenarioId/action/target/value/result/url/urlChanged/consoleError/bug/note。触发点扫描产出的清单写进起始行（action=`scan`，note 列触发点）。这是 Phase 4 生成报告的输入，也是 subagent 协作时的执行产物契约。
+- **发现 bug**：立即归档--加载 `templates/bug.md` 模板，在对应功能模块目录下建 bug 文件（命名 `<日期>-<bug简述>.md`，如 `2026-07-08-默认过期时间1970.md`），按模板填齐基本信息（含**触发来源**字段，标哪条 checklist 项 + dimension）/问题描述/复现步骤/预期/实际/截图/附加信息（截图存该模块`截图/`下）。**必须用模板**，保证 Phase 4 的 analyst subagent 能可靠解析 bug 详情。每 bug 一个文件；同时在执行日志该步的 `bug` 字段填 bug 文件路径+严重度+简述，并把 bug 文件路径登记到 `state/runs/<runId>.json`。**Phase 2 不写 `bugs-索引.md`**，索引由 Phase 4 的 analyst 统一追加。
+- **截图兜底**（证据先行的落地版）：每个 bug 必须有截图。若 `browser_take_screenshot` 全页截图超时（卡在 `waiting for fonts to load`），按序降级：① 改元素截图（`target` 指定 bug 相关元素，元素截图不等整页字体）；② 元素截图也超时时，先 `browser_click` 触发复现再立刻截；③ 仍失败则 `browser_run_code_unsafe` 调 `page.screenshot({animations:'disabled'})` 绕过字体/动画等待；④ 全部失败时，在 bug 文件「截图证据」段写明"截图失败原因 + 替代证据"（a11y snapshot ref + console 文本 + network status），**不得静默省略**。替代证据必须可追溯。
+- **触发点清扫自检**：模块收尾前，回看触发点清单，确认每个输入框跑了 XSS、每个带 id URL 跑了越权、每个提交跑了空提交+重复提交。未跑的必须标 skipped 并写原因，不得无说明跳过。
 - **通过项**：记入执行日志（result=success），不单独建文件。
 - 操作日志记每个模块的测试动作和结论。
 
@@ -235,27 +283,63 @@ state/
 
 **Phase 4 由 analyst subagent 完成**（定义在 `.claude/agents/web-probe-analyst.md`）。主 Claude 编排，不自己写报告：
 
-1. **准备输入**：确认 `state/execution/*.jsonl` 已写齐（Phase 2 边测边写）、bug 文件已归档到 `reports/<域名>/<模块>/`（Phase 2 即时写，用 bug.md 模板）、`state/plans/<模块>.json` 存在（Phase 1 产出）。这些是 analyst 的输入。
-2. **launch analyst subagent**：传给它--执行日志路径（`state/execution/<模块>-<时间>.jsonl`）、bug 文件目录（`reports/<域名>/<模块>/`）、测试计划路径（`state/plans/<模块>.json`，用于算覆盖率和识别未执行场景盲区）、域名、本次时间。analyst 在自己的独立 context 里读日志+bug 文件+计划，产出 3 个报告文件：
-   - `reports/<域名>/<模块>/bugs-索引.md`（累积索引，已存在则追加）
-   - `reports/<域名>/验证步骤-<时间>.md`（本次验收清单）
-   - `reports/<域名>/00-探索步骤-<时间>.md`（本次探索记录）
+1. **准备输入**：确认 `state/runs/<runId>.json` 已登记本次模块、`state/execution/*-<runId>.jsonl`、bug 文件路径、`state/plans/<模块>.json`。manifest 是 analyst 的主入口，避免靠 glob 猜本次范围。
+2. **launch analyst subagent**：传给它--manifest 路径（`state/runs/<runId>.json`）、微服务名、runId。analyst 在自己的独立 context 里按 manifest 读取执行日志 + bug 文件 + 计划，产出报告文件：
+   - `reports/<微服务>/<模块>/bugs-索引.md`（累积索引，已存在则追加；唯一写入者是 analyst）
+   - `reports/<微服务>/验证步骤-<runId>.md`（本次验收清单）
+   - `reports/<微服务>/00-探索步骤-<runId>.md`（本次探索记录）
 3. **等 analyst 返回**：它返回报告文件路径列表 + 一句话总结。主 Claude 把总结转告用户。
 
 **为什么拆 subagent**：报告生成是 context 大户（要读所有执行日志+bug 文件+模板），拆到 analyst 独立 context 跑，主 Claude 只持路径不持全文，减负。且 analyst 只读不碰浏览器，安全。借鉴 explorbot Analyst + Claude Code feature-dev 插件的编排模式。
 
-**写持久化记忆**（主 Claude 自己做，不拆）：加载 `templates/memory.md`，写/更新 `memory/<域名>.md`（注意是 `memory/` 不是 `reports/`，跨次探索保留）。内容按模块组织：每个模块的 bug 模式、有效配方、卡点、已测状态。下次测同域名时 Phase 0 会读取它，形成闭环。这是 web-probe 跨次探索"越用越聪明"的核心机制。
+**写持久化记忆**（主 Claude 自己做，不拆）：加载 `templates/memory.md`，写/更新 `memory/<微服务>.md`（注意是 `memory/` 不是 `reports/`，跨次探索保留）。内容按模块组织：每个模块的 bug 模式、有效配方、卡点、已测状态。下次测同微服务时 Phase 0 会读取它，形成闭环。这是 web-probe 跨次探索"越用越聪明"的核心机制。
+
+## loop 持续探索（大项目/批量目标）
+
+大项目一个 session 跑不完，用 loop 把"一次跑完"切成"多 session 续探"。核心契约：**单 session 测 1 个模块即 checkpoint 暂停，manifest 记断点，下轮拉起接着续**。
+
+### loop 切片规则
+
+loop 模式下，每轮 `/web-probe` 只做一件事：**测 1 个模块**。触发切片退出的条件（满足任一）：
+- 该模块的触发点清扫 + 场景执行完成（status 置 tested）
+- 单模块步数到 50 上限（status 置 testing，记 nextAction）
+- context 接近上限的预警（按经验，execution log 超过 ~40 步就停）
+
+切片退出时**必须**做 checkpoint：
+1. 把当前模块的 `progress` 更新到 manifest：triggerPoints 状态、scenariosRun/scenariosPending、stepsUsed、nextAction（"下轮从这里继续"的具体指针）
+2. 找下一个待测模块（status=planned 或 testing），写入 `resumeToken`
+3. manifest `status` 置 `paused`
+4. 若还有模块未测：本轮到此为止，等 loop 下次拉起。若全部 tested：置 `completed`，触发 Phase 4 汇总（可跨 session 累积，最后一次性出报告）
+
+### loop 不该做的
+
+- **不**在单 session 内测多个模块（context 会爆）
+- **不**重新建图（Phase 1 产物 `state/research/` `state/plans/` 跨 session 复用）
+- **不**重新测已 done 的触发点（看 progress.triggerPoints，done 的跳过）
+- **不**每轮都出报告（报告是 context 大户，留到全部 tested 后一次性出）
+
+### 调度方式
+
+web-probe 自己不能循环拉起自己，调度靠外部：
+
+| 方式 | 命令示例 | 适用 |
+|------|---------|------|
+| `/loop` skill | `loop 10m /web-probe https://app.example.com lyl/pass loop` | 单 target 持续续探 |
+| 手动多次 | 每次敲 `/web-probe <url> loop` | 验证断点续探能跑通 |
+| 多 target | 按 `templates/targets.example.yaml` 逐条 loop | 全自动批量（需外部脚本遍历清单） |
+
+每轮 loop 拉起时，web-probe 的 Phase 0 会自动检测 paused manifest 并续探，用户无需干预。进度可随时看 `state/runs/<runId>.json` 的 `resumeToken` 和各模块 status。
 
 ## 持久化记忆（跨次探索学习）
 
 借鉴 explorbot 的 experience 机制。web-probe 默认是一次性的，但通过 `memory/` 文件实现跨次学习：
 
-- **位置**：`memory/<域名>.md`。与 `reports/` 平级。**按域名归档（非按模块）**--因为配方/卡点/技术栈是域名绑定的，按模块跨站归档会把 A 站的实现细节错误套到 B 站。
-- **内部组织**：按模块分节（见 `templates/memory.md`）。每模块子节含：该模块的 bug 模式、有效配方、卡点规避、已测状态。这样既保留域名隔离（防跨站污染），又能按模块查阅。
+- **位置**：`memory/<微服务>.md`。与 `reports/` 平级。**按微服务归档（非按模块）**--因为配方/卡点/技术栈是微服务绑定的，按模块跨服务归档会把 A 服务的实现细节错误套到 B 服务。
+- **内部组织**：按模块分节（见 `templates/memory.md`）。每模块子节含：该模块的 bug 模式、有效配方、卡点规避、已测状态。这样既保留微服务隔离（防跨站污染），又能按模块查阅。
 - **读取时机**：Phase 0 第0步，探索开始前。
 - **写入时机**：Phase 4 末尾，报告产出后。
 - **不存敏感数据**：不存账号密码（那在用户输入参数里），只存测试观察。bug 详情仍以 `reports/` 报告为准，memory 只存模式摘要和指针。
-- **增量更新**：若 `memory/<域名>.md` 已存在，本次更新而非覆盖--新模块追加节，已测模块刷新状态，盲区和下次重点重写。
+- **增量更新**：若 `memory/<微服务>.md` 已存在，本次更新而非覆盖--新模块追加节，已测模块刷新状态，盲区和下次重点重写。
 
 ## 终止条件（满足任一即进 Phase 4）
 

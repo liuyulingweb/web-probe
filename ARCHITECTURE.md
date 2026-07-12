@@ -7,8 +7,8 @@
 web-probe 经历了三个阶段:
 
 1. **单 agent skill**(初始):Claude Code 读 SKILL.md 行动手册,自己用 Playwright MCP 全程跑。简单,但单 context 压力大。
-2. **第0档·产物契约**:定义 state/ 目录 + 4 个 JSON Schema(snapshot/research/plan/execution-log),让探索过程的中间产物结构化落盘。为 subagent 协作铺路。
-3. **第1档·analyst subagent**:Phase 4 报告生成拆给 analyst subagent(独立 context),主 Claude 编排。
+2. **第0档·产物契约**:定义 state/ 目录 + 5 个 JSON Schema(run-manifest/snapshot/research/plan/execution-log),让探索过程的中间产物结构化落盘。为 subagent 协作铺路。
+3. **第1档·analyst subagent**:Phase 4 报告生成拆给 analyst subagent(独立 context),主 Claude 编排,以 run manifest 作为唯一入口。
 
 当前状态:主 Claude 跑 Phase 0/1/2/3 + 编排 analyst + 写 memory;analyst subagent 跑 Phase 4 报告。
 
@@ -34,10 +34,11 @@ web-probe 经历了三个阶段:
 
 ```
 state/
-├── snapshots/<模块>-<hash>.json    # 页面快照(主Claude采集)
-├── research/<模块>.json            # UI 地图(分析快照产出)
-├── plans/<模块>.json               # 测试计划(读UI地图产出)
-└── execution/<模块>-<时间>.jsonl   # 执行日志(边测边写,JSONL)
+├── runs/<runId>.json                 # 本次运行 manifest(主Claude维护,analyst主入口)
+├── snapshots/<模块>-<hash>.json      # 页面快照(主Claude采集)
+├── research/<模块>.json              # UI 地图(分析快照产出)
+├── plans/<模块>.json                 # 测试计划(读UI地图产出)
+└── execution/<模块>-<runId>.jsonl    # 执行日志(边测边写,JSONL)
 ```
 
 每个 JSON 文件遵循 `templates/` 下对应 schema。schema 即契约:写时校验字段齐全,读时按字段解析。
@@ -45,28 +46,29 @@ state/
 **为什么机器读用 JSON 不用 markdown**:借鉴 explorbot--它的 Planner 产物用 Zod schema 校验 JSON(最可靠),只有给人看的 Analyst 报告用 markdown。subagent 间传递的产物必须结构化可解析,JSON 比 markdown 可靠。
 
 **产物流转**:
-1. Phase 0/1:主 Claude 采集 -> `snapshots/*.json`
-2. Phase 1:分析 -> `research/*.json` -> 规划 -> `plans/*.json`
-3. Phase 2:主 Claude 读计划执行,边测边写 `execution/*.jsonl`
-4. Phase 4:analyst 读 execution-log + bug 文件 -> `reports/` 报告
+1. Phase 0:主 Claude 生成 runId,初始化 `state/runs/<runId>.json`
+2. Phase 0/1:主 Claude 采集 -> `snapshots/*.json`,路径登记到 manifest
+3. Phase 1:分析 -> `research/*.json` -> 规划 -> `plans/*.json`,路径登记到 manifest
+4. Phase 2/3:主 Claude 读计划执行,边测边写 `execution/*-<runId>.jsonl`;发现 bug 时写单 bug 文件和截图,路径登记到 manifest
+5. Phase 4:analyst 读 manifest + execution-log + bug 文件 + plan -> `reports/` 报告,并统一维护 `bugs-索引.md`
 
-**跨次复用**:`research/` 和 `plans/` 按模块累积(非按时间),下次探索若模块未变(hash 命中)可直接复用,跳过分析规划。`snapshots/` 和 `execution/` 按时间不复用。
+**跨次复用**:`research/` 和 `plans/` 按模块累积(非按 runId),下次探索若模块未变(hash 命中)可直接复用,跳过分析规划。`snapshots/` 和 `execution/` 按 runId 不复用。`runs/<runId>.json` 是一次运行的索引卡,只串路径和状态,不承载大正文。
 
 ## analyst subagent 设计
 
 定义在 `.claude/agents/web-probe-analyst.md`。
 
 - **工具**:Read + Glob + Write(只读 state/+bug 文件,只写 reports/)
-- **输入**(主 Claude 传):execution-log 路径 + bug 文件目录 + 域名 + 时间
-- **输出**:3 个报告文件(bugs-索引.md / 验证步骤.md / 探索步骤.md)+ 返回路径列表+一句话总结
+- **输入**(主 Claude 传):`state/runs/<runId>.json` manifest + 微服务名 + runId
+- **输出**:报告文件(bugs-索引.md / 验证步骤.md / 探索步骤.md)+ 返回路径列表+一句话总结
 - **输出契约**:system prompt 强制报告 schema(借鉴 explorbot Analyst + Claude Code Delta Card 模式)
-- **约束**:只写 reports/、不碰浏览器、不碰 state/memory、bug 详情从文件读不臆造、按根因聚类缺陷(借鉴 explorbot:多个测同一控件的失败聚成一个缺陷带多引用)
+- **约束**:只写 reports/、不碰浏览器、不碰 state/memory、bug 详情从 manifest 指向的文件读不臆造、按根因聚类缺陷(借鉴 explorbot:多个测同一控件的失败聚成一个缺陷带多引用)、`bugs-索引.md` 由 analyst 单写，Phase 2 不写索引
 
 **为什么 analyst 最该先拆**:纯只读、不需浏览器、Phase 4 才调(不影响测试主流程)、报告生成是 context 大户。是验证 subagent 机制的最安全拆分点。
 
 ## 主 Claude 的编排写法(Phase 4)
 
-借鉴 Claude Code 官方 feature-dev 插件的 Phase 结构。SKILL.md 的 Phase 4 写"launch analyst subagent,传 X/Y/Z,等返回",主 Claude 照做。关键:
+借鉴 Claude Code 官方 feature-dev 插件的 Phase 结构。SKILL.md 的 Phase 4 写"launch analyst subagent,传 manifest 路径/runId/微服务名,等返回",主 Claude 照做。关键:
 - 编排 skill **不能 context: fork**(必须留在主 context 才能 spawn 子 subagent)
 - 文件落盘中转是官方推荐做法(大产物落盘 + 路径传递,省主 context token)
 - 并行 fan-out 小 N 直接 launch,大 N 用 Workflow 工具
@@ -85,8 +87,8 @@ state/
 ## 实地验证(demoqa.com)
 
 2026-07-11 拿 demoqa.com 的 Forms-PracticeForm 模块实地验证了完整链路:
-- 第0档:4 个 JSON 产物全部按 schema 落盘且校验合法
-- 第1档:analyst subagent 成功读 execution-log + bug 文件,产出 3 份高质量报告
+- 第0档:5 个 JSON 产物全部按 schema 落盘且校验合法
+- 第1档:analyst subagent 成功读 manifest + execution-log + bug 文件,产出报告并维护索引
 - subagent 机制跑通:skill 编排 + 文件落盘中转 + 输出契约 全部验证可行
 
 验证产物在 `state/` 和 `reports/demoqa.com/`(gitignore,不入库,本地可查作示例)。
@@ -98,7 +100,7 @@ state/
 | explorbot Researcher | UI 地图半结构化格式 | research.schema.json |
 | explorbot Planner | Zod schema 强结构化场景 | plan.schema.json |
 | explorbot Analyst | 按根因聚类缺陷、区分产品缺陷vs自动化问题 | analyst subagent |
-| explorbot experience | 文件落盘做跨次记忆 | memory/<域名>.md |
+| explorbot experience | 文件落盘做跨次记忆 | memory/<微服务>.md |
 | explorbot 结果强度排序 | 数据变化>状态变化>仅UI | plan.json strength 字段 |
 | explorbot psycho 风格 | 同场景攻所有控件再提交 | functional.md 组合压力攻击 |
 | Claude Code feature-dev 插件 | Phase 结构编排 subagent | SKILL.md Phase 4 |

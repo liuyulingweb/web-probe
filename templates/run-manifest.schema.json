@@ -1,0 +1,159 @@
+{
+  "$comment": "运行清单 schema - 每次 web-probe 运行初始化一个 state/runs/<runId>.json。主 Claude 维护路径和状态，analyst 以它为 Phase 4 主入口，避免靠 glob 猜本次范围。微服务名/模块名/模块 URL 来自 targets.yaml 配置，目录以配置为准。",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WebProbeRunManifest",
+  "type": "object",
+  "required": ["runId", "service", "startedAt", "modules"],
+  "properties": {
+    "runId": {
+      "type": "string",
+      "description": "本次运行 ID，建议 <微服务>-<YYYYMMDD-HHmm>，用于串联一次性产物"
+    },
+    "service": {
+      "type": "string",
+      "description": "微服务名（来自 targets.yaml service 字段），决定 reports/<微服务>/ 目录"
+    },
+    "targetUrl": {
+      "type": "string",
+      "description": "微服务入口 URL（来自 targets.yaml base 字段）"
+    },
+    "startedAt": {
+      "type": "string",
+      "description": "开始时间 ISO 8601"
+    },
+    "finishedAt": {
+      "type": ["string", "null"],
+      "description": "结束时间 ISO 8601；未结束为 null"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["running", "paused", "completed", "blocked", "aborted"],
+      "description": "运行状态。paused=单 session 切片退出，待下轮 loop 拉起续探；completed=所有模块 tested"
+    },
+    "credentials": {
+      "type": "object",
+      "description": "登录凭证引用，仅记是否提供，不存明文密码",
+      "properties": {
+        "hasAccount": {"type": "boolean"},
+        "user": {"type": ["string", "null"]}
+      }
+    },
+    "resumeToken": {
+      "type": ["string", "null"],
+      "description": "续探令牌。值=下一个待测模块名；null=无待测模块，run 完成。loop 据此判断是否继续拉起"
+    },
+    "loopMode": {
+      "type": "boolean",
+      "description": "是否 loop 持续模式。true 时单 session 测 1 模块即 paused 退出，下轮续探"
+    },
+    "modules": {
+      "type": "array",
+      "description": "本次识别并测试/跳过的模块清单",
+      "items": {
+        "type": "object",
+        "required": ["name", "status"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "功能模块名（来自 targets.yaml modules[].name，手动配置）"
+          },
+          "matchUrl": {
+            "type": ["string", "null"],
+            "description": "模块 URL 前缀（来自 targets.yaml modules[].url）。探索访问页面时按此前缀匹配，命中即归档到此模块"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "true=来自配置清单；false=探索中发现但清单未配置，归 未配置/ 并提示补配置"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["planned", "testing", "tested", "skipped", "blocked"],
+            "description": "模块状态。testing=本轮测了一部分但未完成，下轮从 nextAction 续；tested=本轮完成"
+          },
+          "progress": {
+            "type": "object",
+            "description": "断点续探状态。testing/中断时记录测到哪，恢复时据此续探",
+            "properties": {
+              "triggerPoints": {
+                "type": "object",
+                "description": "触发点清扫进度，done/pending/skipped",
+                "properties": {
+                  "xss": {"type": "string"},
+                  "idor": {"type": "string"},
+                  "emptySubmit": {"type": "string"},
+                  "duplicateSubmit": {"type": "string"},
+                  "dialogPaths": {"type": "string"},
+                  "emptyState": {"type": "string"}
+                }
+              },
+              "scenariosRun": {
+                "type": "array",
+                "description": "已执行的 scenarioId 列表",
+                "items": {"type": "string"}
+              },
+              "scenariosPending": {
+                "type": "array",
+                "description": "待执行的 scenarioId 列表",
+                "items": {"type": "string"}
+              },
+              "stepsUsed": {
+                "type": "integer",
+                "description": "该模块已用步数"
+              },
+              "nextAction": {
+                "type": ["string", "null"],
+                "description": "断点指针。下轮恢复时从这继续，如 '测 S002 boundary 场景' 或 '清扫 idor 触发点'"
+              }
+            }
+          },
+          "url": {
+            "type": ["string", "null"],
+            "description": "模块入口 URL"
+          },
+          "snapshot": {
+            "type": ["string", "null"],
+            "description": "state/snapshots 下的快照路径"
+          },
+          "research": {
+            "type": ["string", "null"],
+            "description": "state/research 下的 UI 地图路径"
+          },
+          "plan": {
+            "type": ["string", "null"],
+            "description": "state/plans 下的测试计划路径"
+          },
+          "execution": {
+            "type": ["string", "null"],
+            "description": "state/execution 下的执行日志 JSONL 路径"
+          },
+          "bugs": {
+            "type": "array",
+            "description": "本次该模块发现的 bug 文件路径列表",
+            "items": {"type": "string"}
+          },
+          "skipReason": {
+            "type": ["string", "null"],
+            "description": "跳过/阻塞原因"
+          }
+        }
+      }
+    },
+    "reports": {
+      "type": "object",
+      "description": "Phase 4 产出的报告路径，由 analyst 生成后回填或在总结中返回",
+      "properties": {
+        "exploration": {"type": ["string", "null"]},
+        "verification": {"type": ["string", "null"]},
+        "indexes": {
+          "type": "array",
+          "items": {"type": "string"}
+        }
+      }
+    },
+    "notes": {
+      "type": "array",
+      "description": "运行级备注，如账号缺失、无头模式不匹配、全局盲区",
+      "items": {"type": "string"}
+    }
+  }
+}

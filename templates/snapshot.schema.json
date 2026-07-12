@@ -7,7 +7,7 @@
   "properties": {
     "module": {
       "type": "string",
-      "description": "功能模块名，一级-二级，如 控制台-令牌管理"
+      "description": "功能模块名（来自 targets.yaml modules[].name 配置）"
     },
     "url": {
       "type": "string",

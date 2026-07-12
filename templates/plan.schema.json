@@ -5,7 +5,7 @@
   "type": "object",
   "required": ["module", "url", "scenarios", "plannedAt"],
   "properties": {
-    "module": {"type": "string", "description": "功能模块名 一级-二级"},
+    "module": {"type": "string", "description": "功能模块名（来自配置）"},
     "url": {"type": "string"},
     "scenarios": {
       "type": "array",

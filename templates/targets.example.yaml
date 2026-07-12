@@ -1,0 +1,36 @@
+# 探索目标清单（web-probe 批量/持续探索用）
+#
+# 两层结构：微服务 > 功能模块
+#   微服务名  = reports/ 一级目录
+#   功能模块名 = reports/ 二级目录（手动填入，不由探索自动命名）
+#
+# 探索时按 modules 清单逐个测；访问到某 URL 时，按前缀匹配清单里的 url，
+# 用匹配到的 name 作为模块名归档产物。未匹配到的页面归 {微服务}/未配置/ 并提示补配置。
+#
+# 配合 /loop 持续探索：loop 每次拉起跑一个微服务的一个模块即 checkpoint 停，下轮续探。
+
+- service: 用户中心                    # 微服务名（必填），reports/{微服务}/{模块}/
+  base: https://user.example.com       # 微服务入口（必填），用于登录和侦察
+  user: lyl                            # 可选，登录账号；无则只测未登录态
+  pass: '********'                     # 可选，登录密码
+  dimensions: [功能, 安全]             # 可选，默认全测
+  budget: null                         # 可选，覆盖步数预算（每模块 50 步/全局 300 步）
+  modules:                             # 功能模块清单（必填）
+    - name: 账号登录                   # 模块名（必填），手动填入，落 reports/{微服务}/{name}/
+      url: /login                      # 模块 URL（必填），相对 base 或绝对；探索时据此前缀匹配
+    - name: 个人设置
+      url: /profile
+    - name: 角色管理
+      url: /admin/roles
+
+- service: 计费平台
+  base: https://billing.example.com
+  user: admin
+  pass: '********'
+  dimensions: []
+  budget: null
+  modules:
+    - name: 账单管理
+      url: /bills
+    - name: 充值
+      url: /topup

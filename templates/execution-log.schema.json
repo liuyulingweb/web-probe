@@ -19,7 +19,7 @@
     },
     "action": {
       "type": "string",
-      "description": "动作类型：navigate/click/fill/select/press/see/seeElement/verify 等"
+      "description": "动作类型：navigate/click/fill/select/press/see/seeElement/verify/scan 等。scan=模块起始的触发点扫描，note 字段列扫描出的触发点清单（如 'XSS:userbox,越权:/api/token/123,空提交:继续btn'），供 analyst 反查哪些触发点列出却没执行"
     },
     "target": {
       "type": ["string", "null"],
@@ -50,7 +50,7 @@
       "type": ["object", "null"],
       "description": "该步发现的 bug；无则 null。有 bug 时指向 reports/ 下的 bug 文件",
       "properties": {
-        "file": {"type": "string", "description": "bug 文件路径 reports/<域名>/<模块>/<日期>-<简述>.md"},
+        "file": {"type": "string", "description": "bug 文件路径 reports/<微服务>/<模块>/<日期>-<简述>.md"},
         "severity": {"type": "string", "enum": ["high", "medium", "low"]},
         "summary": {"type": "string", "description": "一句话简述"}
       }
